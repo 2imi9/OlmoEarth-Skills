@@ -12,6 +12,20 @@ This skill does two things:
 1. **Decides** whether embeddings or fine-tuning is right for the user's task, with rationale grounded in the official AllenAI OlmoEarth tutorial.
 2. **Generates** a runnable Jupyter notebook (`make_notebook.py`) that extracts embeddings for the user's rslearn dataset and trains kNN + linear-probe heads — adapted from the tutorial but parameterized for the user's paths, class count, and model size.
 
+## Quick decision rules
+
+Work through these in order — the **first** rule that matches wins. They make the precedence in the tables below explicit (the model otherwise tends to jump to fine-tuning and to over-pick Base).
+
+1. **Goal overrides everything.** Similarity / search / retrieval → **embeddings, no classifier** (L2-normalize, rank by cosine), Tiny. No labels yet → **embeddings + clustering** (k-means / HDBSCAN), Tiny. Ignore sample-count and compute for these.
+2. **Fewer than 100 labeled samples → embeddings + kNN** (cosine). Fine-tuning overfits at this size; use kNN, not a linear probe.
+3. **Compute gates fine-tuning.** Full fine-tuning — and the *embeddings-then-fine-tune* staged path — are only on the table with **strong compute: A100 / H100 / multi-GPU**. On a **T4, V100, Colab/free tier, or CPU**, the answer is **embeddings + linear probe**, *regardless of dataset size or a production goal*. Recommend the linear-probe baseline and flag the accuracy gap explicitly rather than promising a fine-tune the hardware cannot sustain.
+4. **Production goal + strong compute → fine_tune.** Commit to the full 30-epoch schedule.
+5. **More than 2000 samples + strong compute → embeddings_then_fine_tune.** Run the embeddings + linear-probe baseline first to validate the data and pipeline (minutes), *then* fine-tune.
+6. **100–2000 samples → embeddings + linear probe.** Fine-tune later only if the probe plateaus below the requirement.
+7. **Otherwise** (weak or missing signals) → **embeddings + linear probe** as the safe baseline; name the missing inputs (samples, classes, compute, goal).
+
+**Model size (applies to every branch above):** default **Tiny**. Choose **Base only when classes > 5 OR samples < 2000** — representation quality dominates with many classes or little data. A large dataset on few classes stays **Tiny** even when fine-tuning.
+
 ## When to use this skill
 
 Trigger on any of:
