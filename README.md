@@ -1,5 +1,10 @@
 # OlmoEarth-Skills
 
+> [!NOTE]
+> **This repository is no longer actively developed.** These skills now ship as part of the **[OlmoEarth Agent](https://github.com/2imi9/OlmoEarth-Agent)** — a natural-language agent that drives OlmoEarth Studio, vendoring these skills and adding a full run / analyze / report tool catalog, a local-or-hosted LLM, and a web UI.
+>
+> **For new work, issues, and updates, head to [`2imi9/OlmoEarth-Agent`](https://github.com/2imi9/OlmoEarth-Agent).** The skills here remain available — the Agent vendors them at a pinned commit and the install instructions below still work — but this repo is frozen.
+
 Agent skills for OlmoEarth workflows. Bundled instructions and small utility scripts that help any LLM prepare data, build datasets, and ship OlmoEarth projects without re-learning the same pitfalls every time.
 
 ## Skills
@@ -10,7 +15,7 @@ Agent skills for OlmoEarth workflows. Bundled instructions and small utility scr
 | [`olmoearth-studio-job-config`](skills/olmoearth-studio-job-config/) | Recommend Studio "new job" wizard answers from a plain-English task description. Picks output type (per-pixel vs window vs detection vs embeddings), foundation model size (Nano / Tiny / Base), time-frame mode (period vs single-moment-with-context vs single-moment), imagery sources (S2 alone vs +S1), and patch size (160 / 320 / 640 / 1280 m). Bundles ~14 verified presets (crop / mangrove / land cover / soil moisture / biomass / vessel / solar / oil slick / flood / drought / burn scar / embeddings) and a validator that catches detection-with-tiny-patch and other cross-field traps. |
 | [`olmoearth-embeddings`](skills/olmoearth-embeddings/) | Decide embeddings vs fine-tuning for an OlmoEarth task (grounded in the AWF Kenya tutorial's measured accuracy/time/VRAM table), then emit a runnable Jupyter notebook that extracts OlmoEarth Nano / Tiny / Base / Large embeddings for the user's rslearn dataset and trains kNN + linear-probe heads. Handles the small-dataset (<100 samples), limited-compute (T4 / Colab), similarity-search, and "no labels yet" cases. |
 
-More skills will land here as workflows stabilize.
+Further development now happens in the [OlmoEarth Agent](https://github.com/2imi9/OlmoEarth-Agent) repo, which vendors these three skills and extends the catalog.
 
 ## Verified ground-truth sources
 
