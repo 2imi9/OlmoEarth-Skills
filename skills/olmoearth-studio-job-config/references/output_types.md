@@ -1,6 +1,6 @@
-# Output Types — Studio's six options
+# Model type — Studio's six options
 
-Studio's "What should this model produce?" question has six choices. They split cleanly along two axes: granularity (per-pixel / window / point) and label kind (regression / classification / feature vector).
+Studio's "What should this model produce?" step frames the choice up front: **fine-tuned models predict from your labeled data; embeddings produce multi-purpose feature vectors.** Then it offers six choices, which split cleanly along two axes: granularity (per-pixel / window / point) and label kind (regression / classification / feature vector). The five fine-tuned types use the label-dependent wizard steps (label field, training data, data split); embeddings skip them.
 
 ```
                       regression          classification           feature vector
@@ -18,7 +18,7 @@ Predict a continuous numeric value for every pixel.
 - Studio's examples: soil moisture, tree height
 - Other fits: canopy height, AGB density, NDVI, leaf area index, snow depth, surface temperature
 - Requires: a continuous value defined everywhere in the window (point labels need to be rasterized to a mask first — interpolate carefully or this becomes a coverage problem, not a regression problem)
-- Patch size default: 320 m (160 m for sparse-point-derived masks)
+- Patch size default: 640 m (320 m for fine-grained targets or small datasets)
 
 ### Per-pixel classification (semantic segmentation)
 Predict a discrete class label for every pixel.
@@ -26,7 +26,7 @@ Predict a discrete class label for every pixel.
 - Studio's examples: crop type, land cover, mangroves
 - Other fits: water bodies, burn scars, deforestation, urban footprint, ice extent, wetlands
 - Requires: full-coverage polygons (not points). If labels are points, this is the wrong output type — switch to detection or window classification.
-- Patch size default: 320 m (640 m for landscape-context features)
+- Patch size default: 640 m (320 m for fine-grained targets or small datasets)
 
 ### Window-level regression
 Predict a single numeric value summarising a region.
@@ -34,14 +34,14 @@ Predict a single numeric value summarising a region.
 - Studio's examples: average biomass in a region
 - Other fits: tile-mean NDVI, average canopy density, total population estimate, mean LST
 - Requires: one number per window. If you have a value per pixel, use per-pixel regression — window regression discards spatial detail.
-- Patch size default: 320–640 m (match the window the user wants the *prediction* for)
+- Patch size default: 640 m (the patch is the prediction window — match the window the user wants)
 
 ### Window-level classification
 Predict a single class for a region/tile.
 
-- Studio's example: "ecosystem type in a 320 × 320 m region"
+- Example: dominant ecosystem type per tile
 - Other fits: dominant crop in a tile, dominant land-cover category, fire risk class (low/med/high), tile-level water presence (binary)
-- Patch size default: 320 m (match Studio's wizard example)
+- Patch size default: 640 m (the patch is the prediction tile — match the user's tile size if they name one)
 
 ### Point or bounding box detection
 Localize and classify discrete objects.

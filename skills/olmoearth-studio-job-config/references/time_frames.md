@@ -1,11 +1,11 @@
-# Time frame — three modes, picked by what the label represents
+# Temporal context — three modes, picked by what the label represents
 
-Studio offers three time-frame modes. The decision is about *the label*, not the imagery. Pick by the nature of the thing you're predicting; the imagery follows.
+Studio's "What time frame is important context for this model?" step offers three modes. The decision is about *the label*, not the imagery. Pick by the nature of the thing you're predicting; the imagery follows.
 
 ## Mode A: a period of time
 The label describes a **span**, not a moment.
 
-**Pick when**: crop type for a year, mangrove extent for a season, ecosystem type for a year, annual land cover.
+**Pick when**: crop type for a year, mangrove extent for a season, ecosystem type for a year, annual land cover — and **stable landscape properties** (geology, aquifer vulnerability, soil class): any one scene "contains" them, but the seasonal stack is the signal, so they are Mode A with 12 months, not a single moment.
 
 **Then choose period length**:
 
@@ -79,6 +79,7 @@ When the user is vague, ask:
 
 ## Anti-patterns
 
+- **Single moment for a stable landscape property** — geology, aquifer vulnerability, soil class don't change with the scene; a ±36 h window throws away the seasonal signal. Mode A, 12 months.
 - **12-month period for vessel detection** — vessels are transient; using a 12-month composite blurs them out. Mode C.
 - **Mode C for crop type** — crop type isn't a moment; you need within-season phenology. Mode A, 3–12 months.
 - **Mode B with 0 before / 0 after** — Studio requires at least one to be non-zero. If both are 0, switch to Mode C.

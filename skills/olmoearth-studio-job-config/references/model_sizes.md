@@ -2,9 +2,11 @@
 
 OlmoEarth's foundation model is a Vision Transformer (ViT) pre-trained on Sentinel-1/2/Landsat composites. Studio offers three sizes; pick by *representation-quality need*, not by dataset size alone.
 
+**Studio trains on Ai2's compute.** Model size is a quality vs Studio-job cost/turnaround tradeoff — never a question about the user's own hardware. Do not ask what GPU they have.
+
 | Model | Parameters | Speed-up vs Base | When to pick |
 |-------|------------|------------------|--------------|
-| **Nano** | ~1.4M | ~60× faster training, ~30× cheaper inference | Binary tasks (water/not-water, mangrove/not), embeddings at continental scale, tight compute budgets |
+| **Nano** | ~1.4M | ~60× faster training, ~30× cheaper inference | Binary tasks (water/not-water, mangrove/not), embeddings at continental scale, when Studio-job cost/turnaround is the binding constraint |
 | **Tiny** | ~6.2M | ~14× faster training | **Default for most fine-tuning.** Good balance of cost and representation for 2–5 class problems with 1K+ samples. |
 | **Base** | ~90M | 1× (baseline) | Multi-class (>5) segmentation, small or imbalanced datasets, fine-grained detection (small objects), regression with high label variance |
 
@@ -15,7 +17,7 @@ Approximate parameter counts come from the `allenai/olmoearth_pretrain` repo on 
 ```
 Number of label classes?
 ├── 1 (regression) or 2 (binary)
-│   ├── <2K samples and compute-constrained → Nano
+│   ├── <2K samples and job-cost-sensitive → Nano
 │   ├── 2–20K samples → Tiny
 │   └── >20K samples + high variance → Base (only if Tiny plateaus)
 │
@@ -30,12 +32,12 @@ Number of label classes?
 ## Why these are heuristics, not rules
 
 - **Nano** sometimes wins on dataset sizes Base would dominate, because more params overfit small data — but only after careful regularization. Default to Tiny first.
-- **Base** sometimes loses on huge datasets to Tiny — bottleneck shifts from representation to optimization. Worth Base-vs-Tiny ablation if compute allows.
+- **Base** sometimes loses on huge datasets to Tiny — bottleneck shifts from representation to optimization. Worth a Base-vs-Tiny ablation if the job budget allows.
 - **Tiny** is the right starting point for almost every task. Train Tiny first, then upgrade to Base only if you hit a clear ceiling.
 
 ## Training/inference cost rough orders
 
-Take these as ballpark — actual numbers depend on AOI size, patch size, time-frame length, and modality count:
+These are *Studio-side* job costs (Ai2's compute) — they shape job price and turnaround, not anything the user runs. Take them as ballpark; actual numbers depend on AOI size, patch size, time-frame length, and modality count:
 
 | Model | Train (10K samples, 30 epochs) | Inference (10K km²) |
 |-------|-------------------------------|---------------------|

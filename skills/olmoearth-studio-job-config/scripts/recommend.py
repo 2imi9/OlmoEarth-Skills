@@ -1,18 +1,23 @@
 """
-recommend.py — Recommend an OlmoEarth Studio job config from a task description.
+recommend.py — Recommend an OlmoEarth Studio "new model" wizard config from a task description.
 
 Takes a plain-English task ("predict mangrove extent", "detect vessels") and emits
-a filled config matching Studio's "new job" wizard:
+a filled config matching Studio's "new model" wizard (Studio trains on Ai2's
+compute — none of these fields ask about the user's own hardware):
 
     {
       "output_type": "...",
       "foundation_model": "nano" | "tiny" | "base",
       "label_field": "...",
+      "training_data": {"mode": "full"} | {"mode": "proportion", "fraction": 0.0-1.0},
+      "data_split": {"method": "spatial"} | {"method": "metadata_field", "field": "..."},
       "time_frame": { "mode": "...", ... },
       "imagery_sources": ["sentinel2", ...],
       "patch_size_m": 160 | 320 | 640 | 1280,
       "rationale": { ... per-field one-liner ... }
     }
+
+(The wizard's first step, Model name, is the user's free text — not emitted here.)
 
 Usage:
     python recommend.py "predict mangrove extent in Indonesia"
@@ -34,53 +39,71 @@ from pathlib import Path
 # ----- Verified-from-Studio preset configs --------------------------------
 # Each entry is a complete wizard answer plus a one-line rationale per field.
 # Keep these in sync with references/presets.md.
+# Patch default is Medium 640 m (the wizard's recommendation for most tasks);
+# 1280 m for detection / large-region labels. adjust_for_signals() steps
+# 640 -> 320 for small (<1,000-label) datasets.
+
+_FULL = {"mode": "full"}
+_SPATIAL = {"method": "spatial"}
 
 PRESETS: dict[str, dict] = {
     "crop_type": {
         "output_type": "per_pixel_classification",
         "foundation_model": "tiny",
         "label_field": "oe_labels.category",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "period", "period_months": 12, "start_months": [3, 4]},
         "imagery_sources": ["sentinel2"],
-        "patch_size_m": 320,
+        "patch_size_m": 640,
     },
     "mangrove": {
         "output_type": "per_pixel_classification",
         "foundation_model": "tiny",
         "label_field": "oe_labels.category",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "period", "period_months": 12, "start_months": list(range(1, 13))},
         "imagery_sources": ["sentinel2"],
-        "patch_size_m": 320,
+        "patch_size_m": 640,
     },
     "land_cover": {
         "output_type": "per_pixel_classification",
         "foundation_model": "base",
         "label_field": "oe_labels.category",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "period", "period_months": 12, "start_months": [1]},
         "imagery_sources": ["sentinel2"],
-        "patch_size_m": 320,
+        "patch_size_m": 640,
     },
     "soil_moisture": {
         "output_type": "per_pixel_regression",
         "foundation_model": "tiny",
         "label_field": "oe_labels.moisture_pct",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "single_moment_with_context",
                        "before_months": 3, "after_months": 0, "before_offset_days": 0},
         "imagery_sources": ["sentinel2", "sentinel1"],
-        "patch_size_m": 320,
+        "patch_size_m": 640,
     },
     "tree_height": {
         "output_type": "per_pixel_regression",
         "foundation_model": "base",
         "label_field": "oe_labels.height_m",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "period", "period_months": 12, "start_months": [6]},
         "imagery_sources": ["sentinel2"],
-        "patch_size_m": 320,
+        "patch_size_m": 640,
     },
     "biomass": {
         "output_type": "window_regression",
         "foundation_model": "base",
         "label_field": "oe_labels.biomass_mg_per_ha",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "period", "period_months": 12, "start_months": [6]},
         "imagery_sources": ["sentinel2", "sentinel1"],
         "patch_size_m": 640,
@@ -89,14 +112,18 @@ PRESETS: dict[str, dict] = {
         "output_type": "window_classification",
         "foundation_model": "tiny",
         "label_field": "oe_labels.ecosystem",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "period", "period_months": 12, "start_months": [1]},
         "imagery_sources": ["sentinel2"],
-        "patch_size_m": 320,
+        "patch_size_m": 640,
     },
     "vessel_detection": {
         "output_type": "point_detection",
         "foundation_model": "tiny",
         "label_field": "oe_labels.vessel_type",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "single_moment", "observation_window_hours": 12},
         "imagery_sources": ["sentinel2", "sentinel1"],
         "patch_size_m": 1280,
@@ -105,6 +132,8 @@ PRESETS: dict[str, dict] = {
         "output_type": "point_detection",
         "foundation_model": "base",
         "label_field": "oe_labels.array_type",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "period", "period_months": 12, "start_months": [1]},
         "imagery_sources": ["sentinel2"],
         "patch_size_m": 1280,
@@ -113,6 +142,8 @@ PRESETS: dict[str, dict] = {
         "output_type": "point_detection",
         "foundation_model": "tiny",
         "label_field": "oe_labels.slick",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "single_moment", "observation_window_hours": 12},
         "imagery_sources": ["sentinel1", "sentinel2"],
         "patch_size_m": 1280,
@@ -121,6 +152,8 @@ PRESETS: dict[str, dict] = {
         "output_type": "per_pixel_classification",
         "foundation_model": "base",
         "label_field": "oe_labels.flood_state",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "single_moment_with_context",
                        "before_months": 1, "after_months": 2,
                        "before_offset_days": 7, "after_offset_days": 0},
@@ -131,28 +164,34 @@ PRESETS: dict[str, dict] = {
         "output_type": "per_pixel_regression",
         "foundation_model": "tiny",
         "label_field": "oe_labels.drought_index",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "single_moment_with_context",
                        "before_months": 6, "after_months": 0, "before_offset_days": 0},
         "imagery_sources": ["sentinel2"],
-        "patch_size_m": 320,
+        "patch_size_m": 640,
     },
     "burn_scar": {
         "output_type": "per_pixel_classification",
         "foundation_model": "tiny",
         "label_field": "oe_labels.burned",
+        "training_data": _FULL,
+        "data_split": _SPATIAL,
         "time_frame": {"mode": "single_moment_with_context",
                        "before_months": 1, "after_months": 1,
                        "before_offset_days": 0, "after_offset_days": 0},
         "imagery_sources": ["sentinel2"],
-        "patch_size_m": 320,
+        "patch_size_m": 640,
     },
     "embeddings": {
         "output_type": "embeddings",
         "foundation_model": "tiny",
         "label_field": None,
+        "training_data": None,
+        "data_split": None,
         "time_frame": {"mode": "period", "period_months": 12, "start_months": [1]},
         "imagery_sources": ["sentinel2"],
-        "patch_size_m": 320,
+        "patch_size_m": 640,
     },
 }
 
@@ -181,49 +220,49 @@ RATIONALES: dict[str, dict[str, str]] = {
         "foundation_model": "Default Tiny; bump to Base if >5 classes or <2K samples.",
         "time_frame": "Crop type describes an annual property; March/April aligns to Northern-hemisphere growing season start.",
         "imagery_sources": "Optical-only is sufficient for crop spectral signatures; add S1 later if cloud cover > 30%.",
-        "patch_size_m": "320 m gives single-field context without smearing across neighbors.",
+        "patch_size_m": "640 m — the wizard's recommended default; field-plus-neighbors context.",
     },
     "mangrove": {
         "output_type": "Mangrove vs non-mangrove per pixel → semantic segmentation.",
         "foundation_model": "Binary task; Tiny is plenty.",
         "time_frame": "Mangrove extent is stable year-round; any start month is valid.",
         "imagery_sources": "S2 spectral signature is highly distinctive for mangrove. Add S1 in heavily tidal areas.",
-        "patch_size_m": "320 m balances resolution and context.",
+        "patch_size_m": "640 m default balances shoreline context and resolution.",
     },
     "land_cover": {
         "output_type": "Multi-class label per pixel → semantic segmentation.",
         "foundation_model": "5+ classes warrant Base for richer features.",
         "time_frame": "Annual land cover; January start as a neutral default.",
         "imagery_sources": "S2 alone resolves most cover types.",
-        "patch_size_m": "320 m default; bump to 640 m if labels include broad transition zones.",
+        "patch_size_m": "640 m default; broad cover classes benefit from landscape context.",
     },
     "soil_moisture": {
         "output_type": "Continuous moisture per pixel → per-pixel regression.",
         "foundation_model": "Tiny suffices unless dataset is very small.",
         "time_frame": "3 months of before-context captures the drying trend that maps to current moisture.",
         "imagery_sources": "S1 is the dielectric/moisture signal; S2 carries NDVI as a vegetation proxy.",
-        "patch_size_m": "320 m matches typical sampling support.",
+        "patch_size_m": "640 m default; moisture varies at field scale and context helps.",
     },
     "tree_height": {
         "output_type": "Continuous height per pixel → per-pixel regression.",
         "foundation_model": "High label variance → Base for representation quality.",
         "time_frame": "Mid-year start captures peak leaf-on phenology.",
         "imagery_sources": "S2 alone for canopy; add S1 if forest is dense and radar penetration helps.",
-        "patch_size_m": "320 m default; bump to 640 m if labels reference stand-level structure.",
+        "patch_size_m": "640 m default; stand-level structure context.",
     },
     "biomass": {
         "output_type": "One value per region → window regression.",
         "foundation_model": "Regression with high variance → Base.",
         "time_frame": "Annual property; June start captures peak biomass season.",
         "imagery_sources": "S1 backscatter is a structure signal that helps biomass estimation.",
-        "patch_size_m": "640 m matches typical biomass plot scale.",
+        "patch_size_m": "640 m matches typical biomass plot scale (and the wizard's default).",
     },
     "ecosystem_type": {
         "output_type": "One class per tile → window classification.",
         "foundation_model": "Few-class problem → Tiny.",
         "time_frame": "Annual property; January start as neutral default.",
         "imagery_sources": "S2 spectra resolve ecosystems.",
-        "patch_size_m": "320 m matches Studio's wizard example ('320 × 320 m region').",
+        "patch_size_m": "640 m default — the patch is the prediction tile; match the user's tile size if they name one.",
     },
     "vessel_detection": {
         "output_type": "Discrete moving objects → point/bbox detection.",
@@ -258,22 +297,27 @@ RATIONALES: dict[str, dict[str, str]] = {
         "foundation_model": "Tiny suffices.",
         "time_frame": "6 months of before-context captures the dry-down trajectory.",
         "imagery_sources": "S2 NDVI/EVI carries the vegetation-stress signal.",
-        "patch_size_m": "320 m default.",
+        "patch_size_m": "640 m default.",
     },
     "burn_scar": {
         "output_type": "Burned/unburned per pixel → semantic segmentation.",
         "foundation_model": "Binary task → Tiny.",
         "time_frame": "Before/after context lets the model contrast pre-burn and post-burn surfaces.",
         "imagery_sources": "S2 SWIR band is the burn signal.",
-        "patch_size_m": "320 m default.",
+        "patch_size_m": "640 m default; fire perimeters benefit from surrounding context.",
     },
     "embeddings": {
         "output_type": "Feature vectors per pixel/tile, no supervised label → embeddings.",
         "foundation_model": "Tiny is the sweet spot for downstream consumers.",
         "time_frame": "12-month period captures seasonal variation in features.",
         "imagery_sources": "S2 alone for general-purpose embeddings.",
-        "patch_size_m": "320 m default; match downstream consumer if known.",
+        "patch_size_m": "640 m default; match downstream consumer if known.",
     },
+}
+
+_DEFAULT_RATIONALES = {
+    "training_data": "Train on the full dataset; a proportion is only for a quick first iteration on a very large dataset.",
+    "data_split": "Spatial split (Studio's recommendation) keeps validation areas spatially separate — random splits leak neighbors and inflate accuracy.",
 }
 
 VALID_OUTPUT_TYPES = {
@@ -282,6 +326,8 @@ VALID_OUTPUT_TYPES = {
     "point_detection", "embeddings",
 }
 VALID_MODELS = {"nano", "tiny", "base"}
+VALID_TRAINING_MODES = {"full", "proportion"}
+VALID_SPLIT_METHODS = {"spatial", "metadata_field"}
 VALID_TIME_MODES = {"period", "single_moment_with_context", "single_moment"}
 VALID_PATCH = {160, 320, 640, 1280}
 VALID_SOURCES = {"sentinel2", "sentinel1", "landsat"}
@@ -298,7 +344,7 @@ def match_preset(task: str) -> str | None:
 
 
 def adjust_for_signals(cfg: dict, num_classes: int | None, num_samples: int | None) -> dict:
-    """Tweak model size based on dataset signals the user provided."""
+    """Tweak model size and patch size based on dataset signals the user provided."""
     cfg = json.loads(json.dumps(cfg))
     rationale = dict(RATIONALES.get(cfg["__preset_key"], {}))
 
@@ -320,6 +366,17 @@ def adjust_for_signals(cfg: dict, num_classes: int | None, num_samples: int | No
             rationale["foundation_model"] = (
                 f"{num_samples} samples (>20K) → Tiny — large data lets a smaller model close the gap, faster to train."
             )
+        # Small datasets also step the wizard's 640 m default down to 320 m
+        # (detection stays at 1280 m — objects always need surrounding context).
+        if num_samples < 1000 and cfg["patch_size_m"] == 640:
+            cfg["patch_size_m"] = 320
+            rationale["patch_size_m"] = (
+                f"{num_samples} labels (<1,000) → step the 640 m default down to 320 m for a small dataset."
+            )
+
+    for field, text in _DEFAULT_RATIONALES.items():
+        if cfg.get(field) is not None:
+            rationale.setdefault(field, text)
 
     cfg["rationale"] = rationale
     cfg.pop("__preset_key", None)
@@ -349,11 +406,43 @@ def validate(cfg: dict) -> list[str]:
     """Return a list of problems with a Studio config. Empty list = OK."""
     problems: list[str] = []
 
-    if cfg.get("output_type") not in VALID_OUTPUT_TYPES:
+    out = cfg.get("output_type")
+    if out not in VALID_OUTPUT_TYPES:
         problems.append(f"output_type must be one of {sorted(VALID_OUTPUT_TYPES)}")
 
     if cfg.get("foundation_model") not in VALID_MODELS:
         problems.append(f"foundation_model must be one of {sorted(VALID_MODELS)}")
+
+    # Label-dependent wizard steps (label field, training data, data split)
+    # apply to fine-tuned model types only.
+    if out == "embeddings":
+        if cfg.get("label_field"):
+            problems.append("embeddings output type does not use a label_field")
+        if cfg.get("training_data") is not None:
+            problems.append("embeddings output type does not use the training_data step")
+        if cfg.get("data_split") is not None:
+            problems.append("embeddings output type does not use the data_split step")
+    elif out in VALID_OUTPUT_TYPES:
+        td = cfg.get("training_data")
+        if not isinstance(td, dict) or td.get("mode") not in VALID_TRAINING_MODES:
+            problems.append(
+                f"training_data.mode must be one of {sorted(VALID_TRAINING_MODES)}"
+            )
+        elif td.get("mode") == "proportion":
+            frac = td.get("fraction")
+            if not isinstance(frac, (int, float)) or not (0 < frac < 1):
+                problems.append("training_data proportion requires 0 < fraction < 1")
+
+        ds = cfg.get("data_split")
+        if not isinstance(ds, dict) or ds.get("method") not in VALID_SPLIT_METHODS:
+            problems.append(
+                f"data_split.method must be one of {sorted(VALID_SPLIT_METHODS)}"
+            )
+        elif ds.get("method") == "metadata_field" and not ds.get("field"):
+            problems.append(
+                "data_split with metadata_field requires the field name whose "
+                "values assign train/val/test"
+            )
 
     tf = cfg.get("time_frame") or {}
     mode = tf.get("mode")
@@ -371,6 +460,9 @@ def validate(cfg: dict) -> list[str]:
         a = tf.get("after_months", 0)
         if (b or 0) == 0 and (a or 0) == 0:
             problems.append("single_moment_with_context requires before_months or after_months > 0")
+        for name, v in (("before_months", b), ("after_months", a)):
+            if v is not None and isinstance(v, int) and not (0 <= v <= 12):
+                problems.append(f"{name} must be 0–12 (the wizard's timeline is up to 12 months each way)")
     elif mode == "single_moment":
         h = tf.get("observation_window_hours")
         if not isinstance(h, (int, float)) or h <= 0:
@@ -390,7 +482,6 @@ def validate(cfg: dict) -> list[str]:
         problems.append(f"patch_size_m must be one of {sorted(VALID_PATCH)}")
 
     # Cross-field sanity
-    out = cfg.get("output_type")
     if out == "point_detection" and patch is not None and patch < 640:
         problems.append(
             f"detection with patch_size_m={patch} is too small — Studio recommends 1280 m"
@@ -401,8 +492,6 @@ def validate(cfg: dict) -> list[str]:
             "detection + multi-month period: only valid for stationary objects "
             "(solar arrays, oil tanks). For moving targets (vessels, slicks), use single_moment."
         )
-    if out == "embeddings" and cfg.get("label_field"):
-        problems.append("embeddings output type does not use a label_field")
 
     return problems
 
@@ -410,7 +499,7 @@ def validate(cfg: dict) -> list[str]:
 # ----- CLI ----------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Recommend an OlmoEarth Studio job config.")
+    p = argparse.ArgumentParser(description="Recommend an OlmoEarth Studio model-wizard config.")
     p.add_argument("task", nargs="?", help="Plain-English task description.")
     p.add_argument("--task", dest="task_flag", help="Alternative to positional task.")
     p.add_argument("--preset", help="Use a named preset directly (skip keyword matching).",
@@ -429,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.validate:
-        cfg = json.loads(Path(args.validate).read_text())
+        cfg = json.loads(Path(args.validate).read_text(encoding="utf-8-sig"))
         problems = validate(cfg)
         if not problems:
             print("OK — config passes Studio wizard validation.")

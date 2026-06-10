@@ -1,6 +1,6 @@
-# Imagery sources — start with S2, add S1 only when it helps
+# Image sources — start with S2, add S1 only when it helps
 
-Studio offers three modalities. The default and right answer for most tasks is **Sentinel-2 alone**.
+Studio's "Which satellite imagery sources should the model use?" step lists three modalities (Landsat shown but not yet selectable). The default and right answer for most tasks is **Sentinel-2 alone**.
 
 | Source | Available in Studio | Strengths | Weaknesses |
 |--------|---------------------|-----------|------------|
